@@ -4,6 +4,13 @@ A [FastAPI](https://github.com/fastapi/fastapi)-based **REST API** serving as a 
 
 <img src="artwork.webp" alt="drawing" width="360"/>
 
+## Explore
+
+- **Web Interface (live frontend showcasing the API):** [https://punkapi.dev](https://punkapi.dev)
+- **Interactive API Docs (Swagger UI):** [https://punkapi.dev/docs](https://punkapi.dev/docs)
+- **OpenAPI Specification:** [https://punkapi.dev/api/v3/openapi.json](https://punkapi.dev/api/v3/openapi.json)
+- **MCP Server (built on this API):** [https://github.com/alxiw/punkmcp](https://github.com/alxiw/punkmcp)
+
 ## Usage
 
 ### `https://punkapi.dev/api/v3/`
@@ -186,6 +193,94 @@ Returns the image for a beer. The filename is **not** always a numeric id – us
 ## How It Works
 
 The catalog data is parsed directly from BrewDog's [DIY Dog](https://brewdogmedia.s3.eu-west-2.amazonaws.com/docs/2019+DIY+DOG+-+V8.pdf) PDF and structured as localized JSON records and PNG assets. The service runs on [FastAPI](https://github.com/fastapi/fastapi), providing fast, asynchronous access and filtering over this static dataset.
+
+## Architecture
+
+PunkAPI is a stateless, read-only REST API built with [FastAPI](https://github.com/fastapi/fastapi), [Pydantic](https://docs.pydantic.dev/), and [Uvicorn](https://www.uvicorn.org/). Instead of an external database, the entire catalog is loaded from static JSON files into memory at startup, enabling low-latency filtering and pagination with minimal infrastructure overhead.
+
+### Request Flow
+
+```mermaid
+flowchart LR
+    Client["Client"] --> App["FastAPI App<br/>(main.py)"]
+    App --> Router["API Router<br/>(service/router.py)"]
+    Router --> Handlers["Endpoint Handlers<br/>(service/api/)"]
+    Handlers -->|"/beers/*"| Repo["Repository<br/>(repository/repository.py)"]
+    Handlers -->|"/images/*"| Img["PNG Assets<br/>(img/)"]
+    Repo --> DAO["DAO & Filter Pipeline<br/>(repository/dao/)"]
+    DAO --> Utils["Match & Date Utils<br/>(repository/utils/)"]
+    Repo -.->|"loaded at startup"| Loader["JSON Loader<br/>(db/database.py)"]
+    Loader -.-> Data["JSON Catalog<br/>(data/)"]
+```
+
+### Project Structure
+
+```text
+.
+├── main.py                  # FastAPI app, CORS, exception handlers, /api/v3 root
+├── service/
+│   ├── router.py            # Route registration under /api/v3
+│   └── api/
+│       ├── beers.py         # Query validation (BeersSchema), filtering & pagination
+│       ├── beer.py          # Single beer lookup by ID
+│       ├── random.py        # Random beer selection
+│       └── image.py         # Static PNG serving with extension validation
+├── repository/
+│   ├── repository.py        # In-memory dataset access (full_db & sorted_db)
+│   ├── dao/
+│   │   ├── dao.py           # ID lookup and composable filter pipeline
+│   │   └── filters.py       # Curried filter predicates (ABV, IBU, EBC, dates, etc.)
+│   └── utils/
+│       ├── curry.py         # Currying decorator for filter composition
+│       ├── date.py          # Date parsing (MM/YYYY, MM-YYYY, YYYY) & comparisons
+│       └── string.py        # Substring and regex-based fuzzy string matching
+├── db/
+│   ├── database.py          # Startup loader reading JSON records from data/
+│   └── schema.json          # JSON Schema describing a beer record
+├── data/                    # 415 beer records (001.json – 415.json)
+├── img/                     # 327 PNG bottle, can, keg, and cask images
+├── Dockerfile               # python:3.13-slim container image
+└── docker-compose.yml       # Local & VPS container configuration
+```
+
+### Key Layers
+
+- **Application Entrypoint (`main.py`)** – Configures the FastAPI instance, OpenAPI schema (`/api/v3/openapi.json`), Swagger UI (`/docs`), read-only CORS middleware (`GET` only), unified JSON error handlers, and the `/api/v3` health/metadata endpoint.
+- **Service Layer (`service/`)** – Maps HTTP routes and validates incoming parameters. Query parameters for `/beers` are validated through Pydantic's `BeersSchema` (bounds on `page`/`per_page` and regex patterns for `ids` and date filters), while `/images/{filename}` validates the `.png` extension and streams files directly via `FileResponse`.
+- **Repository & DAO Layer (`repository/`)** – Loads all beer records into memory on module import (including a copy pre-sorted by `id`). Multi-parameter filtering in `dao.py` composes curried filter functions from `filters.py` via `functools.reduce`; unused filters (`None`) act as pass-through no-ops.
+- **Data Layer (`db/`, `data/`, `img/`)** – Stores each beer as a standalone JSON file conforming to `db/schema.json`. `db/database.py` loads the directory once using `OrderedDict` to preserve field ordering, while `img/` stores static PNG assets served directly on demand.
+
+## Docker
+
+You can run PunkAPI locally from source or using the prebuilt image published to GitHub Container Registry (`ghcr.io/alxiw/punkapi`).
+
+### Local Setup
+
+Create the shared Docker network once (required by `docker-compose.yml`), then build and start the container:
+
+```bash
+docker network create punknet
+docker compose up -d --build
+```
+
+Once running, the API is available at `http://127.0.0.1:8000/api/v3` and interactive Swagger docs at `http://127.0.0.1:8000/docs`.
+
+### Shared Network (`punknet`)
+
+The service joins an external bridge network named `punknet` with the container and service name `punkapi`. Other containers connected to `punknet` (e.g. [`punkvue`](https://github.com/alxiw/punkvue) and [`punkmcp`](https://github.com/alxiw/punkmcp)) can reach the API directly inside Docker at `http://punkapi:8000`.
+
+To connect another Compose project to the same network, add `punknet` to its `docker-compose.yml`:
+
+```yaml
+services:
+  app:
+    networks:
+      - punknet
+
+networks:
+  punknet:
+    external: true
+```
 
 ## Background
 
