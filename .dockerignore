@@ -1,0 +1,42 @@
+# Git & CI
+.git
+.gitignore
+.github
+
+# Python caches & virtual environments
+**/__pycache__
+**/*.py[cod]
+**/*$py.class
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.venv
+venv
+env
+
+# IDE & OS
+.idea
+.vscode
+*.iml
+**/.DS_Store
+Thumbs.db
+
+# Docker files
+Dockerfile
+docker-compose.yml
+docker-compose*.yml
+.dockerignore
+
+# Secrets & local env
+.env
+.env.*
+
+# Documentation, heavy source PDFs & unused files
+README.md
+LICENSE
+artwork.webp
+runtime.txt
+pdf
+
+# Logs
+*.log

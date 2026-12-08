@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - master
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -23,15 +25,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Prepare Docker image tags
+        id: meta
+        run: |
+          IMAGE="ghcr.io/${{ github.repository_owner }}/punkapi"
+          {
+            echo "tags<<EOF"
+            echo "${IMAGE}:latest"
+            if [ "${{ github.ref_type }}" = "tag" ]; then
+              echo "${IMAGE}:${{ github.ref_name }}"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/punkapi:latest
+          tags: ${{ steps.meta.outputs.tags }}
 
   deploy:
     needs: build-and-push
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     steps:
       - name: Deploy to VPS
@@ -42,6 +58,7 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           script: |
             cd ~/punkapi
+            docker network inspect punknet >/dev/null 2>&1 || docker network create punknet
             docker compose pull
             docker compose up -d
             docker image prune -f

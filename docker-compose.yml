@@ -1,10 +1,16 @@
-version: '3.8'
-
 services:
-  backend:
-    # Image built by GitHub Actions
-    image: ghcr.io/alxiw/punkapi:latest
-    container_name: punkapi_backend
+  punkapi:
+    # For local development, use `build: .`.
+    # On VPS, comment out `build` and uncomment `image` (built by GitHub Actions).
+    build: .
+    # image: ghcr.io/alxiw/punkapi:latest
+    container_name: punkapi
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"
+    networks:
+      - punknet
+
+networks:
+  punknet:
+    external: true
