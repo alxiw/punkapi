@@ -35,7 +35,6 @@ docker-compose*.yml
 README.md
 LICENSE
 artwork.webp
-runtime.txt
 pdf
 
 # Logs
