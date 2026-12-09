@@ -33,7 +33,8 @@ jobs:
             echo "tags<<EOF"
             echo "${IMAGE}:latest"
             if [ "${{ github.ref_type }}" = "tag" ]; then
-              echo "${IMAGE}:${{ github.ref_name }}"
+              TAG="${{ github.ref_name }}"
+              echo "${IMAGE}:${TAG#v}"
             fi
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
@@ -59,7 +60,8 @@ jobs:
           script: |
             set -e
             cd "${{ secrets.VPS_DEPLOY_DIR || '/opt/punkapi' }}"
-            export IMAGE_TAG="${{ github.ref_name }}"
+            TAG="${{ github.ref_name }}"
+            export IMAGE_TAG="${TAG#v}"
             grep -v '^IMAGE_TAG=' .env 2>/dev/null > .env.tmp || true
             echo "IMAGE_TAG=${IMAGE_TAG}" >> .env.tmp
             mv .env.tmp .env
