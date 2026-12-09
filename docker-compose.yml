@@ -3,7 +3,7 @@ services:
     # For local development, use `build: .`.
     # On VPS, comment out `build` and uncomment `image` (built by GitHub Actions).
     build: .
-    # image: ghcr.io/alxiw/punkapi:latest
+    # image: ghcr.io/alxiw/punkapi:${IMAGE_TAG:-latest}
     container_name: punkapi
     restart: unless-stopped
     ports:
